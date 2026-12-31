@@ -5846,7 +5846,25 @@ impl BackgroundScanner {
                 state.reuse_entry_id(entry);
             }
             if entry.is_dir() {
-                if !self.should_scan_directory(&state, entry, ignore_stack.repo_root.is_some()) {
+                // An outer repository may intentionally ignore an entire nested
+                // repository through `.git/info/exclude`. We still need to enter
+                // that directory once to discover its own `.git`; ordinary
+                // ignored directories must retain the existing lazy-scan behavior.
+                let contains_git_repository = if self.track_git_repositories && entry.is_ignored {
+                    if let Some(job) = new_jobs[job_ix].as_ref() {
+                        matches!(
+                            self.fs.metadata(&job.abs_path.join(DOT_GIT)).await,
+                            Ok(Some(_))
+                        )
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if !contains_git_repository
+                    && !self.should_scan_directory(&state, entry, ignore_stack.repo_root.is_some())
+                {
                     log::debug!("defer scanning directory {:?}", entry.path);
                     entry.kind = EntryKind::UnloadedDir;
                     new_jobs[job_ix] = None;

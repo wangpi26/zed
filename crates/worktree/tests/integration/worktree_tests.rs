@@ -5121,6 +5121,72 @@ async fn test_repo_exclude_anchored_pattern(executor: BackgroundExecutor, cx: &m
 }
 
 #[gpui::test]
+async fn test_ignored_nested_repository_is_discovered(
+    executor: BackgroundExecutor,
+    cx: &mut TestAppContext,
+) {
+    init_test(cx);
+
+    let fs = FakeFs::new(executor);
+    let project_dir = Path::new(path!("/project"));
+    fs.insert_tree(
+        project_dir,
+        json!({
+            ".git": {
+                "info": {
+                    "exclude": "/nested/"
+                }
+            },
+            "nested": {
+                ".git": {},
+                "src": {
+                    "main.rs": "fn main() {}"
+                }
+            },
+            "ignored": {
+                "large.bin": ""
+            }
+        }),
+    )
+    .await;
+
+    let worktree = Worktree::local(
+        project_dir,
+        true,
+        fs.clone(),
+        Default::default(),
+        true,
+        WorktreeId::from_proto(0),
+        &mut cx.to_async(),
+    )
+    .await
+    .unwrap();
+    worktree
+        .update(cx, |worktree, _| {
+            worktree.as_local().unwrap().scan_complete()
+        })
+        .await;
+    cx.run_until_parked();
+
+    worktree.update(cx, |worktree, _cx| {
+        let repositories = worktree.as_local().unwrap().repositories();
+        pretty_assertions::assert_eq!(
+            repositories,
+            [
+                Path::new(path!("/project")).into(),
+                Path::new(path!("/project/nested")).into()
+            ]
+        );
+        check_worktree_entries(
+            worktree,
+            WorktreeExpectations {
+                ignored_paths: &["nested"],
+                ..Default::default()
+            },
+        );
+    });
+}
+#[gpui::test]
 async fn test_repo_exclude_applies_within_nested_repos(
     executor: BackgroundExecutor,
     cx: &mut TestAppContext,

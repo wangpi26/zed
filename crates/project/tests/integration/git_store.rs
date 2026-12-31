@@ -2618,6 +2618,30 @@ mod repository_activation_tests {
     }
 
     #[gpui::test]
+    async fn test_ignored_nested_repository_is_registered(cx: &mut TestAppContext) {
+        init_test(cx);
+        let (_fs, project) = build_project(
+            cx,
+            json!({
+                ".git": {
+                    "info": {
+                        "exclude": "/nested/"
+                    }
+                },
+                "nested": {
+                    ".git": {},
+                    "src": {
+                        "main.rs": "fn main() {}"
+                    }
+                }
+            }),
+        )
+        .await;
+
+        assert_repositories(&project, cx, &[path!("/root"), path!("/root/nested")], &[]);
+    }
+
+    #[gpui::test]
     async fn test_active_repository_survives_file_scan_depth_tightening(cx: &mut TestAppContext) {
         init_test(cx);
         set_file_scan_depth(cx, 0);

@@ -1,0 +1,64 @@
+name: Build macOS Debug App
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or commit to build"
+        required: true
+        default: "feature/nested-git-repositories-in-ignored-directories"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-debug:
+    name: Build Zed.app (Apple Silicon)
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      RUST_BACKTRACE: "1"
+
+    steps:
+      - name: Check out requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Show Apple toolchain
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          xcrun --find metal
+          xcrun --sdk macosx --show-sdk-version
+
+      - name: Install native build dependency
+        run: brew install cmake
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          components: rustfmt,clippy,rust-src
+
+      - name: Build debug application bundle
+        run: ./script/bundle-mac -d aarch64-apple-darwin
+
+      - name: Pack application bundle
+        run: |
+          APP="target/aarch64-apple-darwin/debug/Zed.app"
+          test -d "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Zed-debug-macos-arm64.zip
+
+      - name: Upload debug application
+        uses: actions/upload-artifact@v4
+        with:
+          name: zed-debug-macos-arm64
+          path: Zed-debug-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 7

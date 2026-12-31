@@ -14,8 +14,10 @@ permissions:
 
 jobs:
   build-macos-debug:
-    name: Build Zed.app (Apple Silicon)
-    runs-on: macos-26
+    name: Build Zed.app (Apple Silicon, Intel runner)
+    # macos-26-large is an Intel runner; the build below cross-compiles the ARM64 app.
+    # This avoids the longer queue currently affecting public macOS Arm64 runners.
+    runs-on: macos-26-large
     timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
